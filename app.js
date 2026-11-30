@@ -1736,13 +1736,45 @@ function drawOther(d) {
   openDrawer(`<div class="dh"><div><div style="display:flex;gap:8px;align-items:center">${tpill(d.type)}${statusPill(d)}</div><h2 class="num">${d.no}</h2></div><button class="btn sm ghost x" data-act="closeDrawer" aria-label="ปิด">${ms('close')}</button></div>
     <div class="db">${d.batch ? `<div class="banner info">${ms('approval')}<span>อยู่ในใบเสนอ CEO <b class="num">${esc(d.batch)}</b> · ${BSTAGE_PILL[d.batchStage] || 'รอขั้นตอนโอน'}</span></div>` : ''}${preClearCard(d)}${tripBanners(d)}${d.ceoNote && !d.batch && ['approve', 'topup'].includes(d.status) ? `<div class="banner warn">${ms('edit_note')}<span>CEO: <b>${esc(d.ceoNote)}</b> · กลับมารอเข้าใบเสนอใหม่</span></div>` : ''}
       ${d.rejectNote && d.status === 'rejected' ? `<div class="banner bad">${ms('block')}<span>${d.cancelled ? 'ยกเลิก' : 'ไม่อนุมัติ'}: <b>${esc(d.rejectNote)}</b></span></div>` : ''}
+      ${d.advCancelled && d.status !== 'rejected' ? `<div class="banner bad">${ms('block')}<span><b>ยกเลิกเงินทดรอง</b> · ${esc(d.advCancelled.note)} · ${esc(d.advCancelled.byName)} ${dtTime(d.advCancelled.at)}${d.status === 'refund' ? `<br><b>${esc(d.staffName)} ต้องคืนเงิน ${fmt(d.advCancelled.paid)} บาท</b>` : ' · คืนเงินแล้ว'}</span></div>` : ''}
       <div class="card"><span class="kind">${TYPE_LABEL[d.type]}</span><b style="font-size:16px;display:block;margin-top:6px">${esc(d.title)}</b><dl class="kv" style="margin-top:8px">${kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${pay}${pcRptBtn(d) ? `<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${recDocBtn(d)}${pcRptBtn(d)}</div>` : ''}</div>
       ${items}${actual}
       <div class="card"><h3>${ms('history')}ความเคลื่อนไหว</h3><ul class="tl">${d.timeline.map((t) => `<li>${esc(t.text)}${t.amt != null ? ` · <b class="num">${fmt(t.amt)}</b>` : ''}<small>${dtTime(t.at)} · ${esc(t.byName)}</small></li>`).join('')}</ul></div>
     </div>${act ? `<div class="df">${act}</div>` : ''}`);
 }
+/** รอบ 24: แก้ไข / ยกเลิกเงินทดรอง (admin) · ยังไม่จ่าย = แก้ได้ทุกช่อง · จ่ายแล้ว = ยอดรวมต้องเท่าเดิม */
+const advEditable = (d) => isAdmin() && d.type === 'ADV' && !d.cancelled && ['approve', 'open'].includes(d.status);
+function advEditForm(d) {
+  const f = (ST.advForm && ST.advForm.no === d.no) ? ST.advForm : (ST.advForm = { no: d.no, title: d.title, customer: d.customer || '', date: d.go, staffId: d.staffId, items: (d.items || []).map((i) => ({ ...i })), note: '' });
+  const paid = d.status === 'open', canStaff = !paid && !d.batch, tot = f.items.reduce((t, i) => t + (Number(i.amount) || 0), 0);
+  const ppl = (ST.trv.people || []);
+  return `<div class="tform" id="advEdit"><b>แก้ไขเงินทดรอง ${esc(d.no)}</b>
+    ${paid ? `<div class="banner info" style="margin:0">${ms('info')}<span>จ่ายเงินไปแล้ว ${fmt(d.requested)} บาท · แก้เรื่อง ลูกค้า วันที่ และรายการได้ แต่<b>ยอดรวมต้องเท่าเดิม</b> · ถ้ายอดผิด ให้ยกเลิกแล้วสร้างใหม่ หรือเคลียร์ตามใช้จริง</span></div>` : d.batch ? `<div class="banner warn" style="margin:0">${ms('print')}<span>อยู่ในใบเสนอ ${esc(d.batch)} · แก้ยอดได้ถ้ายังรอ CEO (ต้องพิมพ์ใบเสนอใหม่) · เปลี่ยนผู้รับเงินไม่ได้</span></div>` : ''}
+    <div class="field"><label for="ae-t">เรื่องที่เบิก</label><input class="inp" id="ae-t" data-ae="title" value="${esc(f.title)}"></div>
+    <div class="fgrid"><div class="field"><label for="ae-c">ลูกค้า (ถ้ามี)</label><input class="inp" id="ae-c" data-ae="customer" value="${esc(f.customer)}"></div><div class="field"><label for="ae-d">วันที่</label><input class="inp" type="date" id="ae-d" data-ae="date" value="${esc(f.date)}"></div></div>
+    ${canStaff ? `<div class="field"><label for="ae-s">ทีมงานที่รับเงิน</label><select class="sel" id="ae-s" data-ae="staffId">${ppl.map((p) => `<option value="${esc(p.id)}" ${p.id === f.staffId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>` : ''}
+    <div class="field"><label>รายการ</label><div class="items">${f.items.map((it, i) => `<div class="irow two"><input class="inp" id="ae-i-${i}" data-aei="${i}:desc" value="${esc(it.desc)}" placeholder="รายการ"><input class="inp num" type="number" inputmode="decimal" id="ae-a-${i}" data-aei="${i}:amount" value="${esc(it.amount)}" placeholder="บาท"><button class="xbtn" data-act="aeDel" data-v="${i}" aria-label="ลบรายการ" ${f.items.length < 2 ? 'disabled' : ''}>${ms('close', 'style="font-size:18px"')}</button></div>`).join('')}
+      <button class="btn sm" style="align-self:flex-start" data-act="aeAdd">${ms('add')}เพิ่มรายการ</button></div></div>
+    <p class="formula" style="margin:0" id="aeTot">รวม <b class="num">${fmt(tot)}</b> บาท${paid && Math.abs(tot - d.requested) > 0.004 ? ` · <span style="color:var(--bad)">ต้องเท่ากับ ${fmt(d.requested)}</span>` : ''}</p>
+    <div class="field"><label for="ae-n">เหตุผลที่แก้ (ถ้ามี)</label><input class="inp" id="ae-n" data-ae="note" value="${esc(f.note)}" placeholder="เช่น ลงชื่อรายการผิด"></div>
+    <div style="display:flex;gap:8px"><button class="btn pri" style="flex:1" data-act="aeSave">${ms('save')}บันทึกการแก้ไข</button><button class="btn" data-act="aeClose">ยกเลิก</button></div></div>`;
+}
+function advCancelForm(d) {
+  const paid = d.status === 'open';
+  return `<div class="tform" id="advCancel"><b class="tbad">ยกเลิกเงินทดรอง ${esc(d.no)}</b>
+    ${paid ? `<div class="banner warn" style="margin:0">${ms('undo')}<span>จ่ายเงินไปแล้ว · ใบจะเป็น <b>"รอคืนเงิน"</b> ${esc(d.staffName)} ต้องคืน <b class="num">${fmt(d.requested)}</b> บาท แล้ว admin กด "รับเงินคืนแล้ว" (เงินสดเข้าเงินสำรองจ่าย)</span></div>`
+      : d.batch ? `<div class="banner warn" style="margin:0">${ms('info')}<span>อยู่ในใบเสนอ <b class="num">${esc(d.batch)}</b> · ระบบจะถอดใบนี้ออก (ถ้าโอนไปแล้วถอดไม่ได้)</span></div>` : `<p class="formula" style="margin:0">ยังไม่ได้จ่ายเงิน · ใบจะปิดเป็น "ยกเลิก"</p>`}
+    <div class="field"><label for="ac-n">เหตุผล (บังคับ)</label><input class="inp" id="ac-n" placeholder="เช่น ลงผิดคน / ไม่ได้ใช้เงินแล้ว"></div>
+    <div style="display:flex;gap:8px"><button class="btn danger" style="flex:1" data-act="acCancelGo">${ms('block')}ยืนยันยกเลิก</button><button class="btn" data-act="aeClose">ไม่ยกเลิก</button></div></div>`;
+}
+const advTools = (d) => !advEditable(d) ? '' : ST.advMode === 'edit' && ST.advNo === d.no ? advEditForm(d) : ST.advMode === 'cancel' && ST.advNo === d.no ? advCancelForm(d)
+  : `<div style="display:flex;gap:8px"><button class="btn" style="flex:1" data-act="aeOpen">${ms('edit')}แก้ไข</button><button class="btn tcancel" style="flex:1" data-act="acCancelAsk">${ms('block')}ยกเลิกใบนี้</button></div>`;
 function actionsOther(d, lead) {
   const pc = ST.trv.pcBalance, pp = (ST.trv.people || []).find((x) => x.id === d.staffId) || {};
+  if (isAdmin() && d.type === 'ADV' && advEditable(d)) { // รอบ 24
+    if (d.status === 'open') return `<button class="btn pri block" data-act="openAdv" data-v="${d.no}">${ms('fact_check')}เคลียร์ด้วยใบเสร็จ</button>${advTools(d)}`;
+    return `${preClearBtn(d)}<button class="btn pri block" data-act="go" data-v="payq">${ms('approval')}ไปที่ขออนุมัติโอน</button>${tripTools(d)}${advTools(d)}`;
+  }
   if (isAdmin()) {
     if (d.status === 'pending') return `<div class="srcpick"><label><input type="radio" name="rsrc" value="PC" ${pc >= d.requested || !pp.hasBank ? 'checked' : ''}> จ่ายเงินสำรองจ่าย<br><small style="color:var(--sub)">เหลือ ${fmt(pc)} · จ่ายทันที ไม่ผ่าน CEO</small></label><label><input type="radio" name="rsrc" value="BANK" ${pc >= d.requested || !pp.hasBank ? '' : 'checked'} ${pp.hasBank ? '' : 'disabled'}> โอนคืน<br><small style="color:var(--sub)">${pp.hasBank ? 'เข้ารายการรอโอน' : 'ยังไม่มีบัญชี'}</small></label></div>
       <button class="btn pri block" data-act="rmbPay">${ms('payments')}จ่ายคืน ${fmt(d.requested)} บาท</button><button class="btn block" data-act="decideAsk" data-v="cancel">${ms('block')}ยกเลิกใบนี้</button><div id="noteBox"></div>`;
@@ -2454,7 +2486,7 @@ async function trvClick(a, v, b) {
   if (a === 'travDel') { f.travelerIds = f.travelerIds.filter((x) => x !== v); render(); return true; }
   if (a === 'optApply' && f.opt) { f.prevOrder = { stops: [...f.stops], geo: [...f.geo] }; f.stops = f.opt.order.map((i) => f.opt.stops[i]); f.geo = f.opt.order.map((i) => f.opt.geo[i] || null); f.optApplied = { save: f.opt.save, src: f.opt.src }; f.opt = null; f.legs = null; render(); refreshRoute(); toast(`จัดลำดับแล้ว ประหยัด ${fmt(f.optApplied.save)} กม.`, 'alt_route'); return true; }
   if (a === 'optUndo' && f.prevOrder) { f.stops = f.prevOrder.stops; f.geo = f.prevOrder.geo; f.prevOrder = null; f.optApplied = null; f.legs = null; render(); refreshRoute(); return true; }
-  if (a === 'stopAdd') { f.optApplied = null; f.stops.push(''); f.geo.push(null); render(); document.getElementById(`f-stop-${f.stops.length - 1}`)?.focus(); return true; }
+  if (a === 'stopAdd') { if (f.stops.length >= 25) { toast('สถานที่ได้สูงสุด 25 แห่งต่อใบ · แยกเป็น 2 ใบ หรือต่อทริป', 'error'); return true; } f.optApplied = null; f.stops.push(''); /* รอบ 24: เพดานเดียวกับหลังบ้าน */ f.geo.push(null); render(); document.getElementById(`f-stop-${f.stops.length - 1}`)?.focus(); return true; }
   if (a === 'stopDel') { f.optApplied = null; f.stops.splice(+v, 1); f.geo.splice(+v, 1); f.legs = null; render(); refreshRoute(); return true; }
   if (a === 'rmAdd') { if ((f.roomList || []).length >= 20) { toast('สูงสุด 20 ห้อง', 'error'); return true; } f.roomList.push({ rate: '', why: '' }); render(); document.getElementById(`f-rm-${f.roomList.length - 1}`)?.focus(); return true; }
   if (a === 'rmDel') { if (+v < (f.lockRm || 0) || f.roomList.length <= 1) return true; f.roomList.splice(+v, 1); render(); return true; }
@@ -2487,6 +2519,33 @@ async function trvClick(a, v, b) {
       const form = { editNo: f.editNo, staffId: f.staffId, travelerIds: f.travelerIds, title: f.title, go: f.go, back: f.back, stops: f.stops.map((x) => x.trim()).filter(Boolean), geo: f.stops.map((x, i) => (x.trim() ? f.geo[i] || null : undefined)).filter((g) => g !== undefined), km: k.km, kmReason: f.kmManual || f.kmCalc == null ? f.kmReason : '', ...roomsOut(f), ...hotelSkipOut(f, k), extras: f.extras, car: f.car || 'fuel', carWhy: f.car === 'none' ? f.carWhy : '', price: f.car === 'ev' ? f.priceEv : f.price, veh: f.veh && f.veh.mode ? { mode: f.veh.mode, id: f.veh.id, plate: f.veh.plate, prov: f.veh.prov } : null };
       const r = await api('trvSubmit', { form }); ST.form = null; await reloadTrv();
       ST.view = isAdmin() ? 'inbox' : 'home'; render(); toast(form.editNo ? `บันทึก ${r.no} แล้ว` : `ส่งคำขอ ${r.no} แล้ว · รอ admin อนุมัติ`); if (isAdmin()) drawDoc(r.no);
+    });
+    return true;
+  }
+  // รอบ 24: แก้ไข / ยกเลิกเงินทดรอง
+  if (a === 'aeOpen') { ST.advForm = null; ST.advMode = 'edit'; ST.advNo = ST.openNo; drawDoc(ST.openNo); return true; }
+  if (a === 'acCancelAsk') { ST.advForm = null; ST.advMode = 'cancel'; ST.advNo = ST.openNo; drawDoc(ST.openNo); setTimeout(() => $('#ac-n')?.focus(), 0); return true; }
+  if (a === 'aeClose') { ST.advForm = null; ST.advMode = null; drawDoc(ST.openNo); return true; }
+  if (a === 'aeAdd') { ST.advForm.items.push({ desc: '', amount: '' }); drawDoc(ST.openNo); return true; }
+  if (a === 'aeDel') { ST.advForm.items.splice(Number(v), 1); drawDoc(ST.openNo); return true; }
+  if (a === 'aeSave') {
+    const f = ST.advForm, no = f.no;
+    const items = f.items.map((i) => ({ desc: String(i.desc || '').trim(), amount: Number(i.amount) || 0 })).filter((i) => i.desc || i.amount);
+    if (!String(f.title || '').trim()) { toast('กรอกข้อมูลไม่ครบ: เรื่องที่เบิก', 'error'); return true; }
+    if (!items.length || items.some((i) => !i.desc || !(i.amount > 0))) { toast('กรอกข้อมูลไม่ครบ: ทุกรายการต้องมีชื่อและจำนวนเงิน', 'error'); return true; }
+    await busy(b, async () => {
+      const r = await api('advEdit', { no, form: { title: f.title, customer: f.customer, date: f.date, staffId: f.staffId, items }, note: f.note });
+      ST.advForm = null; ST.advMode = null; await reloadTrv(); render(); drawDoc(no);
+      toast(`บันทึกการแก้ไข ${no} แล้ว${r && r.batch ? ` · พิมพ์ใบเสนอ ${r.batch} ใหม่` : ''}`);
+    });
+    return true;
+  }
+  if (a === 'acCancelGo') {
+    const no = ST.openNo; if (!need([['#ac-n', 'เหตุผล']])) return true;
+    await busy(b, async () => {
+      const r = await api('advCancel', { no, note: $('#ac-n').value });
+      ST.advMode = null; await reloadTrv(); render(); drawDoc(no);
+      toast(r && r.refund ? `ยกเลิกแล้ว · รอ ${(doc(no) || {}).staffName || 'ผู้รับเงิน'} คืนเงิน ${fmt(r.refund)} บาท` : 'ยกเลิกเงินทดรองแล้ว');
     });
     return true;
   }
@@ -2796,6 +2855,14 @@ function addBackBar(no) {
   dh.insertAdjacentHTML('beforebegin', `<button class="ceoback" data-act="ceoBack">${ms('arrow_back')}กลับไปใบเสนอ <span class="num">${esc(no)}</span> (ตัดสินต่อ)</button>`);
 }
 document.addEventListener('input', (e) => { const id = e.target.dataset && e.target.dataset.cnote; if (id && ST.ceoDec) ST.ceoDec.notes[id] = e.target.value; });
+// รอบ 24: ฟอร์มแก้ไขเงินทดรอง
+document.addEventListener('input', (e) => {
+  const f = ST.advForm, ds = e.target.dataset || {}; if (!f || (!ds.ae && !ds.aei)) return;
+  if (ds.ae) f[ds.ae] = e.target.value;
+  else { const [i, k] = ds.aei.split(':'); if (f.items[i]) f.items[i][k] = e.target.value; }
+  const d = doc(f.no), tot = f.items.reduce((t, i) => t + (Number(i.amount) || 0), 0), el = $('#aeTot');
+  if (el && d) el.innerHTML = `รวม <b class="num">${fmt(tot)}</b> บาท${d.status === 'open' && Math.abs(tot - d.requested) > 0.004 ? ` · <span style="color:var(--bad)">ต้องเท่ากับ ${fmt(d.requested)}</span>` : ''}`;
+}, true);
 function ceoState(b) {
   if (!ST.ceoDec || ST.ceoDec.no !== b.no) ST.ceoDec = { no: b.no, dec: {}, notes: {} };
   return ST.ceoDec;

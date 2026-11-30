@@ -944,6 +944,7 @@ details.wslip summary::-webkit-details-marker { display: none; }
 .tform { border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--surface); }
 .tform > b { font-size: 15px; } .tform > small { color: var(--sub); font-size: 12px; margin-top: -6px; } .tform .tbad { color: var(--bad); }
 .tform .kv { margin: 0; } .tform .fgrid { margin: 0; }
+.btn.tcancel { color: var(--bad); } /* รอบ 24 */
 .inp.ro { background: var(--soft); display: flex; align-items: center; }
 /* ฟอร์มเลื่อน/ยกเลิก/จ่ายเงินสดย่อยอยู่ในแถบล่าง — จำกัดความสูง เลื่อนดูได้ ไม่ดันเนื้อหาจนมองไม่เห็น */
 #drawer .df { max-height: 62vh; max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain; flex-shrink: 0; }
