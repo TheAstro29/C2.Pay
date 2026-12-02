@@ -2486,7 +2486,10 @@ async function trvClick(a, v, b) {
   if (a === 'travDel') { f.travelerIds = f.travelerIds.filter((x) => x !== v); render(); return true; }
   if (a === 'optApply' && f.opt) { f.prevOrder = { stops: [...f.stops], geo: [...f.geo] }; f.stops = f.opt.order.map((i) => f.opt.stops[i]); f.geo = f.opt.order.map((i) => f.opt.geo[i] || null); f.optApplied = { save: f.opt.save, src: f.opt.src }; f.opt = null; f.legs = null; render(); refreshRoute(); toast(`จัดลำดับแล้ว ประหยัด ${fmt(f.optApplied.save)} กม.`, 'alt_route'); return true; }
   if (a === 'optUndo' && f.prevOrder) { f.stops = f.prevOrder.stops; f.geo = f.prevOrder.geo; f.prevOrder = null; f.optApplied = null; f.legs = null; render(); refreshRoute(); return true; }
-  if (a === 'stopAdd') { if (f.stops.length >= 25) { toast('สถานที่ได้สูงสุด 25 แห่งต่อใบ · แยกเป็น 2 ใบ หรือต่อทริป', 'error'); return true; } f.optApplied = null; f.stops.push(''); /* รอบ 24: เพดานเดียวกับหลังบ้าน */ f.geo.push(null); render(); document.getElementById(`f-stop-${f.stops.length - 1}`)?.focus(); return true; }
+  if (a === 'stopAdd') { /* รอบ 25: 25 แห่งต่อรอบ (ใบใหม่ / ต่อทริปแต่ละครั้ง) · ทั้งใบ 200 */
+    const base = f.extNo ? (f.lockN || 0) : 0;
+    if (f.stops.length >= 200) { toast('สถานที่ทั้งใบได้สูงสุด 200 แห่ง · แยกเป็นใบใหม่', 'error'); return true; }
+    if (f.stops.length - base >= 25) { toast(f.extNo ? 'ต่อทริปครั้งนี้เพิ่มสถานที่ได้สูงสุด 25 แห่ง · ที่เหลือให้ต่อทริปอีกครั้งหลังอนุมัติ' : 'สถานที่ได้สูงสุด 25 แห่งต่อใบ · ที่เหลือให้ใส่ตอนต่อทริป', 'error'); return true; } f.optApplied = null; f.stops.push(''); /* รอบ 24: เพดานเดียวกับหลังบ้าน */ f.geo.push(null); render(); document.getElementById(`f-stop-${f.stops.length - 1}`)?.focus(); return true; }
   if (a === 'stopDel') { f.optApplied = null; f.stops.splice(+v, 1); f.geo.splice(+v, 1); f.legs = null; render(); refreshRoute(); return true; }
   if (a === 'rmAdd') { if ((f.roomList || []).length >= 20) { toast('สูงสุด 20 ห้อง', 'error'); return true; } f.roomList.push({ rate: '', why: '' }); render(); document.getElementById(`f-rm-${f.roomList.length - 1}`)?.focus(); return true; }
   if (a === 'rmDel') { if (+v < (f.lockRm || 0) || f.roomList.length <= 1) return true; f.roomList.splice(+v, 1); render(); return true; }
