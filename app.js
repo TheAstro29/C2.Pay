@@ -2276,6 +2276,7 @@ document.addEventListener('click', async (e) => {
 const gmLink = (pts) => { if (!pts || pts.length < 2) return ''; const p = (x) => `${x.lat},${x.lng}`; const mid = pts.slice(1, -1).map(p).join('|'); return `https://www.google.com/maps/dir/?api=1&origin=${p(pts[0])}&destination=${p(pts[pts.length - 1])}${mid ? `&waypoints=${encodeURIComponent(mid)}` : ''}&travelmode=driving`; };
 const areaOf = (addr) => { let x = String(addr || '').replace(/[,\s]*(ประเทศไทย|Thailand)\s*$/i, '').trim(); if (x.includes(',')) { const p = x.split(',').map((y) => y.trim()).filter(Boolean); x = (p[p.length - 1] || '').replace(/\s*\d{5}\s*$/, '').trim(); } else { const m = x.match(/([^\s]+)\s*\d{5}\s*$/); if (m) x = m[1]; } return x.replace(/^(จังหวัด|จ\.)\s*/, '').trim(); };
 const TA = { key: null, q: '', local: [], g: [], hi: 0, session: '', loading: false, off: '', t: null, seq: 0, picking: false };
+const TA_CACHE = new Map(); // คำค้น → ผล Google (จำในหน้านี้จนกว่าจะรีเฟรช)
 const newSession = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
 function taInput(el, key) {
   if (TA.key !== key) { TA.key = key; TA.session = newSession(); }
@@ -2288,11 +2289,14 @@ function taInput(el, key) {
   taDraw();
   if (!TA.loading) return;
   const my = ++TA.seq;
+  // รอบ 26: คำค้นเดิม (เช่น ลบตัวอักษรแล้วพิมพ์กลับ) ใช้ผลที่จำไว้ ไม่เรียก Google ซ้ำ · รอหยุดพิมพ์ 0.6 วินาที (เดิม 0.3) เพื่อลดจำนวนครั้งที่นับโควตา
+  const hit = TA_CACHE.get(TA.q);
+  if (hit) { TA.g = hit; TA.loading = false; taDraw(); return; }
   TA.t = setTimeout(async () => {
-    try { const r = await api('placeSearch', { q: TA.q, session: TA.session }); if (my !== TA.seq) return; TA.g = r.list || []; TA.off = r.off || ''; }
+    try { const q = TA.q, r = await api('placeSearch', { q, session: TA.session }); if (!r.off && r.list && r.list.length) { TA_CACHE.set(q, r.list); if (TA_CACHE.size > 300) TA_CACHE.delete(TA_CACHE.keys().next().value); } if (my !== TA.seq) return; TA.g = r.list || []; TA.off = r.off || ''; }
     catch (e) { if (my === TA.seq) TA.off = 'error'; }
     if (my === TA.seq) { TA.loading = false; taDraw(); }
-  }, 300);
+  }, 600);
 }
 const taBox = () => TA.key === null ? null : document.getElementById(`ta-${TA.key}`);
 const taItems = () => [...TA.local.map((c) => ({ t: 'local', c })), ...TA.g.map((g) => ({ t: 'g', g }))];
